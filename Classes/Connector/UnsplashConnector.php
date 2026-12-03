@@ -31,6 +31,16 @@ class UnsplashConnector implements ConnectorInterface, LoggerAwareInterface
      */
     protected const DETAIL_ENDPOINT = 'https://api.unsplash.com/photos';
 
+    /**
+     * Unsplash home page, linked from the attribution of every downloaded photo
+     */
+    protected const UNSPLASH_URL = 'https://unsplash.com/';
+
+    /**
+     * utm_source used in links back to Unsplash when no application name is configured
+     */
+    protected const DEFAULT_UTM_SOURCE = 'typo3_unsplash_connector';
+
     protected array $extensionConfiguration;
 
     protected IconFactory $iconFactory;
@@ -75,6 +85,8 @@ class UnsplashConnector implements ConnectorInterface, LoggerAwareInterface
                     'title' => $this->getFileTitle($result),
                     'alternative' => $this->getFileAlternativeTitle($result),
                     'description' => $this->getFileDescription($result),
+                    'creator' => $this->getFileCreator($result),
+                    'source' => $this->getFileSource($result),
                     'width' => $result->width ?? 0,
                     'height' => $result->height ?? 0,
                 ],
@@ -102,19 +114,54 @@ class UnsplashConnector implements ConnectorInterface, LoggerAwareInterface
         return $fileData->alt_description ?? '';
     }
 
+    /**
+     * Attribution required by the Unsplash API guidelines: "Photo by <photographer> on Unsplash", UTM-tagged links to both
+     */
     protected function getFileDescription(mixed $fileData): string
+    {
+        $author = $this->getFileCreator($fileData);
+        $authorUrl = $this->addUtmParameters($fileData->user->links->html ?? '');
+        if ($author && $authorUrl) {
+            $photographer = sprintf('%s (%s)', $author, $authorUrl);
+        } else {
+            $photographer = $author ?: $authorUrl;
+        }
+        $unsplash = sprintf('Unsplash (%s)', $this->addUtmParameters(self::UNSPLASH_URL));
+        if ($photographer) {
+            return sprintf('Photo by %s on %s', $photographer, $unsplash);
+        }
+        return sprintf('Photo on %s', $unsplash);
+    }
+
+    protected function getFileCreator(mixed $fileData): string
     {
         $fileUserFirstName = $fileData->user->first_name ?? '';
         $fileUserLastName = $fileData->user->last_name ?? '';
-        $fileUserUrl = $fileData->user->links->html ?? '';
-        if ($fileUserFirstName || $fileUserLastName) {
-            $author = trim($fileUserFirstName . ' ' . $fileUserLastName);
-            if ($fileUserUrl) {
-                return sprintf('%s (%s)', $author, $fileUserUrl);
-            }
-            return $author;
+        return trim($fileUserFirstName . ' ' . $fileUserLastName);
+    }
+
+    /**
+     * Link to the photo page on Unsplash
+     */
+    protected function getFileSource(mixed $fileData): string
+    {
+        return $this->addUtmParameters($fileData->links->html ?? '');
+    }
+
+    /**
+     * Unsplash requires every link back to it to carry ?utm_source=<app name>&utm_medium=referral
+     */
+    protected function addUtmParameters(string $url): string
+    {
+        if ($url === '') {
+            return '';
         }
-        return $fileUserUrl;
+        $utmSource = trim((string)($this->extensionConfiguration['unsplash_application_name'] ?? '')) ?: self::DEFAULT_UTM_SOURCE;
+        $query = http_build_query([
+            'utm_source' => $utmSource,
+            'utm_medium' => 'referral',
+        ]);
+        return $url . (str_contains($url, '?') ? '&' : '?') . $query;
     }
 
 
