@@ -4,3 +4,5 @@ unsplash_access_key =
 # cat=Backend; type=string; label=Unsplash secret key
 unsplash_secret_key = 
 
+# cat=Backend; type=string; label=Unsplash application name: Used as utm_source in the attribution links saved with each downloaded image. Defaults to typo3_unsplash_connector.
+unsplash_application_name = 
